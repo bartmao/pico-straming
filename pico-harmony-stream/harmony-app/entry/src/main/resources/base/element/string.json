@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Pico 串流与远程控制模块"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "自动发现并串流 Pico 画面"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Pico 串流"
+    }
+  ]
+}

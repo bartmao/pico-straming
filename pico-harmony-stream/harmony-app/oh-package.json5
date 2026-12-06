@@ -1,0 +1,8 @@
+{
+  "modelVersion": "5.0.0",
+  "description": "Pico 4 live stream & remote control app for HarmonyOS NEXT",
+  "dependencies": {},
+  "devDependencies": {
+    "@ohos/hypium": "1.0.19"
+  }
+}

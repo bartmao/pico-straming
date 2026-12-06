@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Pico Live Stream</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #070a12;
+      color: #e5ecff;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "HarmonyOS Sans", sans-serif;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #070a12;
+    }
+    #videoWrap {
+      position: relative;
+      overflow: hidden;
+      background: #000;
+      touch-action: none;
+    }
+    #videoWrap.eye-fpv,
+    #videoWrap.eye-left,
+    #videoWrap.eye-right {
+      width: min(100vw, 100vh);
+      height: min(100vw, 100vh);
+    }
+    #videoWrap.eye-both {
+      width: 100%;
+      height: 100%;
+    }
+    video#v {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 100%;
+      background: #000;
+      pointer-events: none;
+      transform-origin: center center;
+    }
+    #videoWrap.eye-fpv video#v {
+      width: 200%;
+      left: 0;
+      object-fit: fill;
+      transform-origin: 25% 50%;
+      transform: scale(1.24);
+    }
+    #videoWrap.eye-left video#v {
+      width: 200%;
+      left: 0;
+      object-fit: fill;
+      transform: none;
+    }
+    #videoWrap.eye-right video#v {
+      width: 200%;
+      left: -100%;
+      object-fit: fill;
+      transform: none;
+    }
+    #videoWrap.eye-both video#v {
+      width: 100%;
+      left: 0;
+      object-fit: contain;
+      transform: none;
+    }
+    #hud {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(10, 14, 24, 0.72);
+      border: 1px solid rgba(120, 160, 255, 0.25);
+      font-size: 12px;
+      color: #b7c9ff;
+      pointer-events: none;
+      z-index: 10;
+    }
+    #toolbar {
+      position: absolute;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      max-width: 96vw;
+      padding: 6px 8px;
+      border-radius: 14px;
+      background: rgba(10, 14, 24, 0.78);
+      border: 1px solid rgba(120, 160, 255, 0.22);
+      z-index: 10;
+    }
+    #toolbar button {
+      border: 1px solid rgba(120, 160, 255, 0.28);
+      background: rgba(28, 38, 62, 0.85);
+      color: #dce7ff;
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    #toolbar button.active {
+      background: #3366ff;
+      border-color: #6b93ff;
+      color: #fff;
+    }
+    #toolbar button.rec {
+      background: rgba(190, 36, 48, 0.85);
+      border-color: rgba(255, 110, 120, 0.55);
+      color: #fff;
+    }
+    #toolbar button.rec.recording {
+      background: #e52535;
+      border-color: #ff8a93;
+    }
+    #toolbar button:active { opacity: 0.7; }
+    #recDrawer {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: rgba(7, 10, 18, 0.94);
+      z-index: 20;
+      padding: 16px;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+    }
+    #recDrawer.open { display: flex; }
+    .drawer-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .drawer-head button {
+      background: #23304f;
+      color: #e5ecff;
+      border: 1px solid rgba(120, 160, 255, 0.3);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 13px;
+    }
+    #recList {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .rec-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(24, 34, 58, 0.9);
+      border: 1px solid rgba(120, 160, 255, 0.2);
+      font-size: 12px;
+    }
+    .rec-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rec-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .rec-actions a, .rec-actions button {
+      text-decoration: none;
+      background: #3366ff;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+    .rec-actions a.dl { background: #1f8a5b; }
+    #previewPlayer {
+      display: none;
+      width: 100%;
+      max-height: 45vh;
+      background: #000;
+      border-radius: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div id="videoWrap" class="eye-fpv">
+      <video id="v" autoplay muted playsinline></video>
+    </div>
+    <div id="hud">等待连接 Pico...</div>
+    <div id="toolbar">
+      <button data-eye="fpv" class="active">第一视角</button>
+      <button data-eye="left">左眼全幅</button>
+      <button data-eye="both">双眼原始</button>
+      <button id="recBtn" class="rec">录制</button>
+      <button id="listBtn">录像</button>
+      <button data-q="smooth">流畅</button>
+      <button data-q="standard">标清</button>
+      <button data-q="hd">高清</button>
+      <button data-key="back">返回</button>
+      <button data-key="home">Home</button>
+    </div>
+    <div id="recDrawer">
+      <div class="drawer-head">
+        <span>已保存录像（Mac /tmp/pico-recordings）</span>
+        <button id="closeDrawerBtn">关闭</button>
+      </div>
+      <video id="previewPlayer" controls playsinline></video>
+      <div id="recList">加载中...</div>
+    </div>
+  </div>
+
+  <script>
+    const video = document.getElementById('v');
+    const wrap = document.getElementById('videoWrap');
+    const hud = document.getElementById('hud');
+    const toolbar = document.getElementById('toolbar');
+    const recBtn = document.getElementById('recBtn');
+    const recDrawer = document.getElementById('recDrawer');
+    const recList = document.getElementById('recList');
+    const previewPlayer = document.getElementById('previewPlayer');
+
+    let ws = null;
+    let mediaSource = null;
+    let sourceBuffer = null;
+    let queue = [];
+    let currentWsUrl = '';
+    let currentEyeMode = 'fpv';
+    let reconnectTimer = null;
+    let lastTrimTs = 0;
+
+    let isRecording = false;
+    let recTimerId = 0;
+    let recStartTs = 0;
+
+    function setHud(text) { hud.textContent = text; }
+
+    function setEyeMode(mode) {
+      currentEyeMode = mode || 'fpv';
+      wrap.classList.remove('eye-fpv', 'eye-left', 'eye-right', 'eye-both');
+      wrap.classList.add('eye-' + currentEyeMode);
+      toolbar.querySelectorAll('button[data-eye]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.eye === currentEyeMode);
+      });
+    }
+
+    function setQualityActive(q) {
+      toolbar.querySelectorAll('button[data-q]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.q === q);
+      });
+    }
+
+    function concatQueue() {
+      if (queue.length === 1) return queue.shift();
+      let total = 0;
+      for (let i = 0; i < queue.length; i++) total += queue[i].byteLength;
+      const merged = new Uint8Array(total);
+      let offset = 0;
+      while (queue.length > 0) {
+        const c = queue.shift();
+        merged.set(c, offset);
+        offset += c.byteLength;
+      }
+      return merged;
+    }
+
+    function flushQueue() {
+      if (!sourceBuffer || sourceBuffer.updating || queue.length === 0) return;
+      const chunk = concatQueue();
+      try {
+        sourceBuffer.appendBuffer(chunk);
+      } catch (e) {
+        queue = [];
+        resetPlayer();
+      }
+    }
+
+    function keepLiveEdge() {
+      if (!video.buffered || video.buffered.length === 0) return;
+      const start = video.buffered.start(0);
+      const end = video.buffered.end(video.buffered.length - 1);
+      const lag = end - video.currentTime;
+
+      if (lag > 4.0) {
+        video.currentTime = Math.max(start, end - 0.1);
+        video.playbackRate = 1.0;
+      } else if (lag > 0.45) {
+        video.playbackRate = 1.4;
+      } else if (lag > 0.22) {
+        video.playbackRate = 1.15;
+      } else if (lag > 0.12) {
+        video.playbackRate = 1.05;
+      } else {
+        video.playbackRate = 1.0;
+      }
+
+      const now = Date.now();
+      if (sourceBuffer && !sourceBuffer.updating && end - start > 15 && now - lastTrimTs > 5000) {
+        lastTrimTs = now;
+        try { sourceBuffer.remove(0, Math.max(start, end - 5)); } catch {}
+      }
+    }
+
+    function initMediaSource(codec) {
+      if (mediaSource) {
+        try { URL.revokeObjectURL(video.src); } catch {}
+      }
+      queue = [];
+      sourceBuffer = null;
+      lastTrimTs = 0;
+      mediaSource = new MediaSource();
+      video.src = URL.createObjectURL(mediaSource);
+
+      mediaSource.addEventListener('sourceopen', () => {
+        const mime = `video/mp4; codecs="${codec || 'avc1.640028'}"`;
+        if (!MediaSource.isTypeSupported(mime)) {
+          setHud('不支持解码: ' + mime);
+          return;
+        }
+        sourceBuffer = mediaSource.addSourceBuffer(mime);
+        sourceBuffer.mode = 'segments';
+        sourceBuffer.addEventListener('updateend', () => {
+          keepLiveEdge();
+          flushQueue();
+        });
+        flushQueue();
+        video.play().catch(() => {});
+      });
+    }
+
+    function resetPlayer() {
+      if (currentWsUrl) connectStream(currentWsUrl);
+    }
+
+    function connectStream(wsUrl) {
+      clearTimeout(reconnectTimer);
+      currentWsUrl = wsUrl;
+      if (ws) {
+        try { ws.close(); } catch {}
+        ws = null;
+      }
+
+      setHud('正在连接...');
+      ws = new WebSocket(wsUrl);
+      ws.binaryType = 'arraybuffer';
+
+      ws.onopen = () => setHud('已连接，等待画面...');
+      ws.onmessage = (ev) => {
+        if (typeof ev.data === 'string') {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === 'init') {
+              setHud(`直播中 ${msg.width}x${msg.height}`);
+              if (msg.quality) setQualityActive(msg.quality);
+              initMediaSource(msg.codec);
+            }
+          } catch {}
+          return;
+        }
+        queue.push(new Uint8Array(ev.data));
+        flushQueue();
+        if (video.paused && sourceBuffer) video.play().catch(() => {});
+      };
+      ws.onerror = () => setHud('连接异常，重试中...');
+      ws.onclose = () => {
+        setHud('连接断开，2 秒后重连...');
+        reconnectTimer = setTimeout(() => {
+          if (currentWsUrl) connectStream(currentWsUrl);
+        }, 2000);
+      };
+    }
+
+    function formatDur(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function formatBytes(b) {
+      if (b < 1024 * 1024) return `${(b / 1024).toFixed(0)} KB`;
+      return `${(b / 1024 / 1024).toFixed(2)} MB`;
+    }
+
+    async function startRecording() {
+      if (isRecording) return;
+      try {
+        const r = await fetch('/api/record/start', { method: 'POST' });
+        const data = await r.json();
+        if (!data.ok) { setHud('录制启动失败'); return; }
+        isRecording = true;
+        recStartTs = Date.now();
+        recBtn.classList.add('recording');
+        recBtn.textContent = '停止 00:00';
+        recTimerId = setInterval(() => {
+          const sec = Math.floor((Date.now() - recStartTs) / 1000);
+          recBtn.textContent = `停止 ${formatDur(sec)}`;
+        }, 500);
+      } catch {
+        setHud('录制请求失败');
+      }
+    }
+
+    async function stopRecording() {
+      if (!isRecording) return;
+      isRecording = false;
+      clearInterval(recTimerId);
+      recBtn.classList.remove('recording');
+      recBtn.textContent = '录制';
+      try {
+        const r = await fetch('/api/record/stop', { method: 'POST' });
+        const data = await r.json();
+        if (data.file) {
+          setHud(`已保存: ${data.file}`);
+          await openRecDrawer();
+        }
+      } catch {}
+    }
+
+    async function openRecDrawer() {
+      recDrawer.classList.add('open');
+      recList.textContent = '加载中...';
+      try {
+        const r = await fetch('/api/record/list');
+        const data = await r.json();
+        if (!data.files || data.files.length === 0) {
+          recList.textContent = '暂无录像，点击底部「录制」开始。';
+          return;
+        }
+        recList.innerHTML = '';
+        for (const item of data.files) {
+          const row = document.createElement('div');
+          row.className = 'rec-item';
+          row.innerHTML = `
+            <div class="rec-meta">${item.file} (${formatBytes(item.size)})</div>
+            <div class="rec-actions">
+              <button type="button" data-play="${item.playUrl}">播放</button>
+              <a class="dl" href="${item.downloadUrl}" download="${item.file}">下载</a>
+            </div>
+          `;
+          recList.appendChild(row);
+        }
+      } catch {
+        recList.textContent = '加载录像列表失败';
+      }
+    }
+
+    recList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-play]');
+      if (!btn) return;
+      previewPlayer.style.display = 'block';
+      previewPlayer.src = btn.dataset.play;
+      previewPlayer.play().catch(() => {});
+    });
+
+    document.getElementById('closeDrawerBtn').addEventListener('click', () => {
+      previewPlayer.pause();
+      previewPlayer.style.display = 'none';
+      recDrawer.classList.remove('open');
+    });
+
+    async function sendControl(body) {
+      try {
+        await fetch('/api/control', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+      } catch {}
+    }
+
+    toolbar.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.id === 'recBtn') {
+        if (isRecording) stopRecording();
+        else startRecording();
+        return;
+      }
+      if (btn.id === 'listBtn') {
+        openRecDrawer();
+        return;
+      }
+      if (btn.dataset.eye) setEyeMode(btn.dataset.eye);
+      if (btn.dataset.q) {
+        setQualityActive(btn.dataset.q);
+        sendControl({ action: 'quality', quality: btn.dataset.q });
+      }
+      if (btn.dataset.key) {
+        sendControl({ action: 'key', key: btn.dataset.key });
+      }
+    });
+
+    wrap.addEventListener('click', (e) => {
+      const rect = wrap.getBoundingClientRect();
+      const nx = (e.clientX - rect.left) / rect.width;
+      const ny = (e.clientY - rect.top) / rect.height;
+      const mappedEye = currentEyeMode === 'fpv' ? 'left' : currentEyeMode;
+      sendControl({ action: 'tap', nx, ny, eyeMode: mappedEye });
+    });
+
+    window.picoPlayer = {
+      connect: connectStream,
+      setEyeMode: setEyeMode,
+      setHudVisible: (v) => { hud.style.display = v ? 'block' : 'none'; },
+    };
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('controls') === '0') toolbar.style.display = 'none';
+    const eye = params.get('eye');
+    if (eye) setEyeMode(eye);
+    const explicitWs = params.get('ws');
+    if (explicitWs) {
+      connectStream(explicitWs);
+    } else if (location.protocol.startsWith('http')) {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      connectStream(`${proto}//${location.host}/ws/stream`);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "pico-stream-bridge",
+  "version": "1.0.0",
+  "description": "Zero-dependency Pico 4 H.264-to-fMP4 live streaming & ADB remote control bridge for HarmonyOS",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
