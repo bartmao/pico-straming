@@ -7,7 +7,7 @@
 ## 启动桥接服务
 
 ```bash
-cd pico-harmony-stream/bridge
+cd bridge
 node server.mjs
 ```
 
@@ -17,6 +17,6 @@ node server.mjs
 
 ## 编译运行鸿蒙应用
 
-1. 使用 DevEco Studio 5.0+（HarmonyOS NEXT API 12）打开 `pico-harmony-stream/harmony-app`。
+1. 使用 DevEco Studio 5.0+（HarmonyOS NEXT API 12）打开 `harmony-app`。
 2. 配置自动签名后安装到鸿蒙手机（需与电脑/Pico 在同一 Wi-Fi）。
 3. 打开 App 后自动发现并出画面；如路由器拦截广播，可点右上角 `IP` 手动输入桥接电脑局域网 IP。
